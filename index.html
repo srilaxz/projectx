@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Formula 1 Experience — Telemetry Hub</title>
+<meta name="description" content="An immersive 3D Formula 1 showcase: teams, cars, drivers, telemetry and history." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800;900&family=Rajdhani:wght@300;400;500;600;700&family=Syncopate:wght@400;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="./style.css" />
+<!-- Three.js + GSAP via CDN (ES modules import map) -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+</head>
+<body>
+  <!-- Persistent global WebGL canvas (lives across all views) -->
+  <canvas id="bg-canvas"></canvas>
+
+  <!-- Scanline / vignette overlays -->
+  <div class="grid-overlay" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <!-- Top navigation -->
+  <header class="topbar glass">
+    <div class="brand">
+      <span class="brand-mark">◇</span>
+      <span class="brand-text">FORMULA<span class="brand-accent">1</span>•EXP</span>
+    </div>
+    <nav class="nav">
+      <button class="nav-btn" data-route="home">Home</button>
+      <button class="nav-btn" data-route="teams">Teams</button>
+      <button class="nav-btn" data-route="history">History</button>
+      <button class="nav-btn" data-route="leaderboard">Leaderboard</button>
+    </nav>
+    <div class="topbar-right">
+      <button class="ghost-btn" id="wind-toggle" title="Wind Tunnel">WIND TUNNEL</button>
+      <button class="ghost-btn" id="profile-btn" title="Profile">◉ PROFILE</button>
+    </div>
+  </header>
+
+  <!-- Live telemetry HUD (persistent) -->
+  <div class="hud glass" id="hud">
+    <div class="hud-row"><span>RPM</span><b id="hud-rpm">00000</b></div>
+    <div class="hud-row"><span>SPD</span><b id="hud-spd">000</b><i>km/h</i></div>
+    <div class="hud-row"><span>TYRE</span><b id="hud-tyre">000</b><i>°C</i></div>
+    <div class="hud-row"><span>ERS</span><b id="hud-ers">00</b><i>%</i></div>
+  </div>
+
+  <!-- ============ VIEWS ============ -->
+  <main id="views">
+
+    <!-- HOME -->
+    <section class="view view-home active" data-view="home">
+      <div class="home-inner">
+        <div class="kicker">SEASON ‘26 / GLOBAL TELEMETRY</div>
+        <h1 class="hero-title">FORMULA<span> </span>1<br/><span class="hero-sub">EXPERIENCE</span></h1>
+        <p class="hero-copy">A real-time, three-dimensional encyclopedia of the world's fastest constructors. Hand-built chassis, live telemetry, archival history — engineered in your browser.</p>
+        <div class="hero-cta">
+          <button class="primary-btn" id="enter-btn">ENTER EXPERIENCE →</button>
+          <button class="ghost-btn" data-route="history">EXPLORE HISTORY</button>
+        </div>
+        <div class="hero-meta">
+          <div><b>10</b><span>CONSTRUCTORS</span></div>
+          <div><b>20</b><span>DRIVERS</span></div>
+          <div><b>75+</b><span>YEARS OF F1</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TEAMS -->
+    <section class="view view-teams" data-view="teams">
+      <div class="teams-header">
+        <div class="kicker">SELECT CONSTRUCTOR</div>
+        <h2>The Grid</h2>
+        <p>Drag, scroll or use ← → to rotate the carousel. Click a card to enter the telemetry hub.</p>
+      </div>
+      <div class="carousel" id="carousel">
+        <div class="carousel-ring" id="carousel-ring"></div>
+      </div>
+      <div class="carousel-controls">
+        <button class="ghost-btn" id="ring-prev">‹ PREV</button>
+        <button class="ghost-btn" id="ring-next">NEXT ›</button>
+      </div>
+    </section>
+
+    <!-- TEAM / TELEMETRY HUB -->
+    <section class="view view-team" data-view="team">
+      <aside class="team-panel glass left-panel" id="team-left">
+        <button class="back-btn" data-route="teams">← BACK TO GRID</button>
+        <div class="team-id">
+          <div class="team-logo" id="team-logo">◆</div>
+          <div>
+            <div class="kicker" id="team-country">—</div>
+            <h2 id="team-name">—</h2>
+          </div>
+        </div>
+        <div class="car-id">
+          <div class="kicker">CHASSIS</div>
+          <h3 id="car-name">—</h3>
+          <div class="car-year" id="car-year">—</div>
+        </div>
+        <div class="drivers" id="drivers"></div>
+      </aside>
+
+      <aside class="team-panel glass right-panel" id="team-right">
+        <div class="kicker">PERFORMANCE TELEMETRY</div>
+        <div class="bars" id="spec-bars"></div>
+        <div class="kicker" style="margin-top:18px">HISTORY</div>
+        <button class="expandable-header" id="history-toggle"><span>Constructor dossier</span><i>+</i></button>
+        <div class="expandable-body" id="history-body"></div>
+      </aside>
+
+      <!-- Hotspot floating panel -->
+      <div class="hotspot-panel glass" id="hotspot-panel">
+        <div class="kicker" id="hs-kicker">COMPONENT</div>
+        <h3 id="hs-title">—</h3>
+        <p id="hs-body">—</p>
+        <button class="ghost-btn" id="hs-close">CLOSE ✕</button>
+      </div>
+
+      <!-- DOM hotspots projected from 3D -->
+      <div id="hotspots"></div>
+    </section>
+
+    <!-- HISTORY -->
+    <section class="view view-history" data-view="history">
+      <div class="history-header">
+        <div class="kicker">ARCHIVE</div>
+        <h2>75 Years of Formula 1</h2>
+      </div>
+      <div class="timeline" id="timeline"></div>
+    </section>
+
+    <!-- LEADERBOARD -->
+    <section class="view view-leaderboard" data-view="leaderboard">
+      <div class="lb-header">
+        <div class="kicker">LIVE STANDINGS</div>
+        <h2>Constructor Leaderboard</h2>
+        <div class="lb-sort">
+          <button class="ghost-btn active" data-sort="points">POINTS</button>
+          <button class="ghost-btn" data-sort="topSpeed">TOP SPEED</button>
+          <button class="ghost-btn" data-sort="wins">WINS</button>
+        </div>
+      </div>
+      <div class="lb" id="lb"></div>
+    </section>
+  </main>
+
+  <!-- Profile drawer -->
+  <div class="drawer-backdrop" id="drawer-backdrop"></div>
+  <aside class="drawer glass" id="drawer">
+    <button class="drawer-close" id="drawer-close">✕</button>
+    <div class="drawer-tabs">
+      <button class="tab active" data-tab="login">LOGIN</button>
+      <button class="tab" data-tab="signup">SIGN UP</button>
+    </div>
+
+    <form class="drawer-form" id="login-form">
+      <label>Email<input type="email" required autocomplete="email" /></label>
+      <label>Password<input type="password" required autocomplete="current-password" /></label>
+      <button class="primary-btn" type="submit">LOGIN</button>
+    </form>
+
+    <form class="drawer-form hidden" id="signup-form">
+      <label>Display name<input type="text" required /></label>
+      <label>Email<input type="email" required /></label>
+      <label>Password<input type="password" required /></label>
+      <label>Favorite constructor
+        <select id="signup-team"></select>
+      </label>
+      <button class="primary-btn" type="submit">CREATE ACCOUNT</button>
+    </form>
+
+    <div class="divider">or</div>
+    <button class="ghost-btn full" id="guest-btn">CONTINUE AS GUEST</button>
+
+    <div class="profile-status" id="profile-status"></div>
+  </aside>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>
